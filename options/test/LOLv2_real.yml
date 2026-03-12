@@ -1,0 +1,27 @@
+### must be same as
+name: test
+suffix: ~  # add suffix to saved images
+model: ll_dataset
+distortion: sr
+scale: 1
+crop_border: ~  # crop border when evaluation. If None(~), crop the scale pixels
+gpu_ids: [0]
+
+datasets:
+  test:  # the 1st test dataset
+    name: test
+    dataroot_GT: /home/zhongzx/data/LOLv1/Test_15/target/
+    dataroot_LQ: /home/zhongzx/data/LOLv1/Test_15/input/
+
+#### network structures
+network_G:
+  which_model_G: FourLLIE_DAMoE
+  nf: 16 # 32 # 64
+
+#### path
+path:
+  root: ./
+#  pretrain_model_G: ./pre-trained/lol2-sys.pth
+#  pretrain_model_G: ./pre-trained/huawei.pth
+  pretrain_model_G: /home/zhongzx/workplace/RAW-Attrack-FourLLIE-Best-12-23/experiments/l_contrast_noise_vgg_weight_0.01/models/95000_G.pth
+#  pretrain_model_G: ./pre-trained/lol2-real.pth
