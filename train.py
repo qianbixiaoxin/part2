@@ -205,7 +205,7 @@ def main():
                         # Save SR images for reference
                         save_img_path = os.path.join(img_dir,
                                                      '{:s}_{:d}.png'.format(img_name, current_step))
-                        util.save_img(sr_img, save_img_path)
+                        util.save_img(sr_img, save_img_path,coloradd)
 
                         # calculate PSNR
                         sr_img, gt_img = util.crop_border([sr_img, gt_img], opt['scale'])
@@ -306,7 +306,7 @@ def main():
 
                                 rlt_img = util.tensor2img(visuals['rlt'])
                                 gt_img = util.tensor2img(visuals['GT'])
-
+                                coloradd = util.tensor2img(visuals['coloradd'])
 
                                 # --- 2. 保存拼接的可视化图像 (只保存前几张) ---
                                 if rank <= 0 and i < 5:
@@ -317,6 +317,7 @@ def main():
                                     vis_images.append(lq_img)
                                     vis_images.append(rlt_img)
                                     vis_images.append(gt_img)
+                                    vis_images.append(coloradd)
 
                                     if 'nlm_HAT' in visuals:
                                         nlm_hat_img = util.tensor2img(visuals['nlm_HAT'])

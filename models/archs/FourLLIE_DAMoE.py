@@ -5,6 +5,9 @@ import torch.nn.functional as F
 import kornia
 import models.archs.arch_util as arch_util
 from models.archs.SFBlock import *
+from models.archs.MinimalColorLossTransfer import MinimalColorLossTransfer
+from models.archs.ConEncoder import ColorExtractor
+from models.archs.PhysicalDepthFusionBlock import PhysicalDepthFusionBlock
 
 
 # ==========================================================
@@ -162,6 +165,10 @@ class FourLLIE_DAMoE(nn.Module):
         # --- 预测器 ---
         self.noise_predictor = IndependentNoisePredictor(in_channels=3)
 
+        # 颜色补偿获取
+        # self.color_comprehension = MinimalColorLossTransfer()
+        self.color_comprehension = ColorExtractor(nf=nf)
+
         # --- 特征处理层 ---
         # 1. Bottleneck 层: 最底层，只用高斯专家 (符合你的设想)
         self.moe_bottleneck = MoE_Block(nf=nf, mode='gaussian_only')
@@ -179,6 +186,7 @@ class FourLLIE_DAMoE(nn.Module):
         self.fusion_conv1 = nn.Conv2d(nf * 2, nf, 3, 1, 1)
         # MoE Stage 1: 中间层，混合模式
         self.moe_dec1 = MoE_Block(nf=nf, mode='mixed')
+        self.color_fusion1 = PhysicalDepthFusionBlock(in_channels=nf)
 
         # Stage 2: Feature -> Upsample -> Concat(L1_fea_1)
         self.upconv2 = nn.Conv2d(nf, nf * 4, 3, 1, 1, bias=True)
@@ -186,6 +194,7 @@ class FourLLIE_DAMoE(nn.Module):
         self.fusion_conv2 = nn.Conv2d(nf * 2, nf, 3, 1, 1)
         # MoE Stage 2: 浅层，混合模式 (高分辨率，泊松噪声最显著)
         self.moe_dec2 = MoE_Block(nf=nf, mode='mixed')
+        self.color_fusion2 = PhysicalDepthFusionBlock(in_channels=nf)
 
         # 末端重建
         self.HRconv = nn.Conv2d(nf, nf, 3, 1, 1, bias=True)
@@ -212,7 +221,7 @@ class FourLLIE_DAMoE(nn.Module):
         mask = torch.clamp(mask, min=0, max=1.0)
         return mask.float()
 
-    def forward(self, x):
+    def forward(self, x, depth):
         _, _, H, W = x.shape
         # 1. 频域增强 (保持不变)
         image_fft = torch.fft.fft2(x, norm='backward')
@@ -238,6 +247,8 @@ class FourLLIE_DAMoE(nn.Module):
         pred_noise_params = self.noise_predictor(x)
         # 【关键】截断梯度！用于复原网络的参数不应传回梯度给预测器
         params_detach = pred_noise_params.detach()
+
+        color_add = self.color_comprehension(x)
 
         # 3. 编码器 (Encoder)
         L1_fea_1 = self.lrelu(self.conv_first_1(torch.cat((x_center, x), dim=1)))
@@ -271,6 +282,7 @@ class FourLLIE_DAMoE(nn.Module):
         # 融合通道
         out_noise = self.lrelu(self.fusion_conv1(out_noise))  # [B, nf, H/2, W/2]
         # 【插入 MoE】: 在这里对融合后的特征进行去噪 (Mixed Mode)
+        out_noise = self.color_fusion1(out_noise,color_add.detach(),depth)
         out_noise = self.moe_dec1(out_noise, params_detach)
 
         # --- Stage 2: 上采样 + 融合 L1_fea_1 ---
@@ -278,6 +290,7 @@ class FourLLIE_DAMoE(nn.Module):
         out_noise = torch.cat([out_noise, L1_fea_1], dim=1)  # [B, 2*nf, H, W]
         out_noise = self.lrelu(self.fusion_conv2(out_noise))  # [B, nf, H, W]
         # 【插入 MoE】: 最浅层去噪 (Mixed Mode)
+        out_noise = self.color_fusion2(out_noise,color_add.detach(),depth)
         out_noise = self.moe_dec2(out_noise, params_detach)
 
         # --- Final Output ---
@@ -286,4 +299,4 @@ class FourLLIE_DAMoE(nn.Module):
         out_noise = out_noise + x
         out_noise = out_noise[:, :, :H, :W]
 
-        return out_noise, mag_image, x_center, mask, pred_noise_params
+        return out_noise, mag_image, x_center, mask, pred_noise_params, color_add

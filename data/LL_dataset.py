@@ -66,19 +66,28 @@ class ll_dataset(data.Dataset):
         super(ll_dataset, self).__init__()
         self.opt = opt
         self.GT_root, self.LQ_root = opt['dataroot_GT'], opt['dataroot_LQ']
+        # 1. 新增：从配置中读取深度图的根目录 (允许为None)
+        self.depth_root = opt.get('dataroot_depth', None)
         self.data_info = {'path_LQ': [], 'path_GT': [], 'folder': [], 'idx': [], 'border': []}
         # Generate data info and cache data
         self.imgs_LQ, self.imgs_GT = {}, {}
+        # 2. 新增：初始化 depth 的字典
+        if self.depth_root is not None:
+            self.imgs_depth = {}
 
         subfolders_LQ = util.glob_file_list(self.LQ_root)
         subfolders_GT = util.glob_file_list(self.GT_root)
+        subfolders_depth = util.glob_file_list(self.depth_root)
 
         count = 0
-        for subfolder_LQ, subfolder_GT in zip(subfolders_LQ, subfolders_GT):
+        for subfolder_LQ, subfolder_GT,subfolder_depth in zip(subfolders_LQ, subfolders_GT,subfolders_depth):
             subfolder_name = osp.basename(subfolder_LQ)
 
             img_paths_LQ = [subfolder_LQ]
             img_paths_GT = [subfolder_GT]
+            # 3. 新增：获取深度图文件列表
+            if self.depth_root is not None:
+                img_paths_depth = [subfolder_depth]
 
             max_idx = len(img_paths_LQ)
             self.data_info['path_LQ'].extend(img_paths_LQ)  # list of path str of images
@@ -88,6 +97,11 @@ class ll_dataset(data.Dataset):
 
             self.imgs_LQ[subfolder_name] = img_paths_LQ
             self.imgs_GT[subfolder_name] = img_paths_GT
+            # 4. 新增：映射 depth 文件路径
+            if self.depth_root is not None:
+                self.imgs_depth[subfolder_name] = img_paths_depth
+
+            count += 1
 
     def __getitem__(self, index):
         folder = self.data_info['folder'][index]
@@ -96,6 +110,17 @@ class ll_dataset(data.Dataset):
         img_LQ_path = [img_LQ_path]
         img_GT_path = [img_GT_path]
         img_LQ_path_str = self.imgs_LQ[folder][0]
+
+        # 1. 新增：读取深度图
+        img_depth = None
+        if self.depth_root is not None:
+            img_depth_path = [self.imgs_depth[folder][0]]
+            img_depth = util.read_img_seq(img_depth_path)[0]  # 返回 shape: [C, H, W]
+
+            # 因为 read_img 默认会将图转为 RGB (3通道)
+            # 深度图如果是单通道数据，我们提取出第一通道即可 -> shape: [1, H, W]
+            if img_depth.shape[0] == 3:
+                img_depth = img_depth[0:1, :, :]
 
         if self.opt['phase'] == 'train':
             img_LQ = util.read_img_seq(img_LQ_path)
@@ -111,12 +136,21 @@ class ll_dataset(data.Dataset):
             rnd_w = random.randint(0, max(0, W - GT_size))
             img_LQ = img_LQ[:, rnd_h:rnd_h + GT_size, rnd_w:rnd_w + GT_size]
             img_GT = img_GT[:, rnd_h:rnd_h + GT_size, rnd_w:rnd_w + GT_size]
+            # 新增：让深度图跟随同样的裁剪区域
+            if img_depth is not None:
+                img_depth = img_depth[:, rnd_h:rnd_h + GT_size, rnd_w:rnd_w + GT_size]
 
             img_LQ_l = [img_LQ]
             img_LQ_l.append(img_GT)
+
+            # 新增：让深度图跟随同样的裁剪区域
+            if img_depth is not None:
+                img_LQ_l.append(img_depth)  # 把 depth 加入翻转/旋转列表
             rlt = util.augment_torch(img_LQ_l, self.opt['use_flip'], self.opt['use_rot'])
             img_LQ = rlt[0]
             img_GT = rlt[1]
+            if img_depth is not None:
+                img_depth = rlt[2]  # 解包出增强后的深度图
 
         elif self.opt['phase'] == 'test':
             img_LQ = util.read_img_seq(img_LQ_path)
@@ -135,15 +169,21 @@ class ll_dataset(data.Dataset):
         img_nf = img_nf * 1.0 / 255.0
         img_nf = torch.Tensor(img_nf).float().permute(2, 0, 1)
 
-        return {
+        ret_dict = {
             'LQs': img_LQ,
             'GT': img_GT,
+            'depth': img_depth,
             'nf': img_nf,
             'folder': folder,
             'idx': self.data_info['idx'][index],
             'border': 0,
             'LQ_path': img_LQ_path_str
-        }
+        } # 新增：将深度图加入返回的字典中
+        if img_depth is not None:
+            ret_dict['depth'] = img_depth
+
+        return ret_dict
+
 
     def __len__(self):
         return len(self.data_info['path_LQ'])

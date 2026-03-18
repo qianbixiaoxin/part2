@@ -1,10 +1,10 @@
 #### general settings
-name: l_contrast_noise_vgg_weight_0.01
+name: LLFlow+colorloss_gan+tvloss
 use_tb_logger: false
 model: enhancement_model
 distortion: sr
 scale: 1
-gpu_ids: [0]
+gpu_ids: [1]
 
 #### datasets
 datasets:
@@ -15,6 +15,10 @@ datasets:
     border_mode: false
     dataroot_GT: /home/zhongzx/data/LOLv1/Train_485/target/
     dataroot_LQ: /home/zhongzx/data/LOLv1/Train_485/input/
+    dataroot_depth: /home/zhongzx/workplace/Depth-Anything-V2-main/vis_depth_train/
+#    dataroot_GT: /media/zzx/Data/LOLv1/Train_485/target/
+#    dataroot_LQ: /media/zzx/Data/LOLv1/Train_485/input/
+#    dataroot_depth: /media/zzx/workplace/Depth-Anything-V2-main/vis_depth_train/
 #    dataroot_GT: /data/wcx/LSRW/train/Huawei/gt
 #    dataroot_LQ: /data/wcx/LSRW/train/Huawei/input
 
@@ -30,6 +34,10 @@ datasets:
     name: ll_dataset
     dataroot_GT: /home/zhongzx/data/LOLv1/Test_15/target/
     dataroot_LQ: /home/zhongzx/data/LOLv1/Test_15/input/
+    dataroot_depth: /home/zhongzx/workplace/Depth-Anything-V2-main/vis_depth_val/
+#    dataroot_GT: /media/zzx/Data/LOLv1/Test_15/target/
+#    dataroot_LQ: /media/zzx/Data/LOLv1/Test_15/input/
+#    dataroot_depth: /media/zzx/workplace/Depth-Anything-V2-main/vis_depth_val/
 #    dataroot_GT: /data/wcx/LSRW/eval/Huawei/gt
 #    dataroot_LQ: /data/wcx/LSRW/eval/Huawei/input
     train_size: [600, 400]
@@ -37,8 +45,8 @@ datasets:
 #### network structures
 network_G:
   which_model_G: FourLLIE_DAMoE
-  nf: 16 # 32 # 64
-  causal_expert_nf: 16
+  nf: 32 # 32 # 64
+  causal_expert_nf: 32
   num_experts: 3
 
 #### path
@@ -55,6 +63,7 @@ train:
   niter: 100000
   lr_steps: [25000,50000, 75000,100000,150000]
   ft_tsa_only: 0
+  freeze_color: 35000
   warmup_iter: -1  # -1: no warm up
   lr_gamma: 0.5
   eta_min: !!float 1e-7
@@ -71,6 +80,7 @@ train:
 
   vis_freq: 5000 # 可视化频率
   val_freq: 5000
+  manual_seed: 9648
 
   physical_aug:
     enabled: true

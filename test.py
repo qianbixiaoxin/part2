@@ -31,11 +31,13 @@ def main():
     output_folder = osp.join(save_folder, 'images/output')
     output_folder_s1 = osp.join(save_folder, 'images/output_s1')
     input_folder = osp.join(save_folder, 'images/input')
+    color_folder = osp.join(save_folder, 'images/coloradd')
     util.mkdirs(save_folder)
     util.mkdirs(GT_folder)
     util.mkdirs(output_folder)
     util.mkdirs(output_folder_s1)
     util.mkdirs(input_folder)
+    util.mkdirs(color_folder)
 
     print('mkdir finish')
 
@@ -80,6 +82,7 @@ def main():
             gt_img = util.tensor2img(visuals['GT'])  # uint8
 
             input_img = util.tensor2img(visuals['LQ'])
+            color_add = util.tensor2img(visuals['coloradd'])
             if save_imgs:
                 try:
                     tag = '{}.{}'.format(val_data['folder'], idx_d[0].replace('/', '-'))
@@ -89,6 +92,7 @@ def main():
                     cv2.imwrite(osp.join(output_folder_s1, '{}.png'.format(tag)), rlt_s1_img)
 
                     cv2.imwrite(osp.join(input_folder, '{}.png'.format(tag)), input_img)
+                    cv2.imwrite(osp.join(color_folder, '{}.png'.format(tag)), color_add)
 
                 except Exception as e:
                     print(e)

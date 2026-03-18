@@ -11,6 +11,7 @@ from models.loss import CharbonnierLoss, VGGLoss, VGG19_Extractor
 import torch.nn.functional as F
 
 from utils.phsical_attrack_noise import PhysicalAugmentation
+from models.archs.LowFreqColorLoss import LowFreqColorLoss
 
 logger = logging.getLogger('base')
 
@@ -26,6 +27,12 @@ class enhancement_model(BaseModel):
 
         # 初始化物理攻击模块 (PGDS)
         self.pgds = PhysicalAugmentation(device=self.device)
+        # 初始化 Loss 模块，如果你想用 GAN 模式，就传 mode='gan'
+        self.color_criterion = LowFreqColorLoss(mode='gan').cuda()
+
+        # 【新增】：如果处于 gan 模式，必须为 Loss 模块里的判别器单独建一个优化器！
+        if self.color_criterion.mode == 'gan':
+            self.optimizer_D = torch.optim.Adam(self.color_criterion.discriminator.parameters(), lr=1e-4, betas=(0.5, 0.999))
 
         # define network and load pretrained models
         self.netG = networks.define_G(opt).to(self.device)
@@ -121,6 +128,7 @@ class enhancement_model(BaseModel):
     def feed_data(self, data, need_GT=True):
         self.var_L = data['LQs'].to(self.device)
         self.nf = data['nf'].to(self.device)
+        self.depth = data['depth'].to(self.device)
         if need_GT:
             self.real_H = data['GT'].to(self.device)
 
@@ -159,7 +167,22 @@ class enhancement_model(BaseModel):
         # ===========================================================
         # Phase 2: Main Task (真实样本流)
         # ===========================================================
-        self.fake_H, self.fake_Amp, self.fake_H_s1, self.snr, self.params_pred_real = self.netG(self.var_L)
+        self.fake_H, self.fake_Amp, self.fake_H_s1, self.snr, self.params_pred_real, self.coloradd = self.netG(self.var_L,self.depth)
+
+        # ==========================================
+        # 第一步：训练判别器 (仅 GAN 模式需要)
+        # ==========================================
+        if self.color_criterion.mode == 'gan':
+            self.optimizer_D.zero_grad()
+
+            # 前向传播 (不需要记录主网络的梯度)
+            with torch.no_grad():
+                _,_,_,_,_, pred_color = self.netG(self.var_L,self.depth)
+
+            # 计算判别器 Loss 并反向传播
+            loss_D = self.color_criterion.compute_D_loss(pred_color, self.real_H)
+            loss_D.backward()
+            self.optimizer_D.step()
 
         # ===========================================================
         # Phase 3: Consistency (基于 PGDS 的一致性扰动)
@@ -204,6 +227,9 @@ class enhancement_model(BaseModel):
         # Loss: 一致性
         l_consist = self.cri_param(params_pred_perturb, target_params_perturb) * 5.0
 
+        # 色彩先验损失
+        l_colormap = self.color_criterion(self.coloradd,self.real_H)
+
         # ===========================================================
         # Phase 4: Loss Aggregation
         # ===========================================================
@@ -218,7 +244,7 @@ class enhancement_model(BaseModel):
         l_contrast = self.cri_noise_vgg_margin_new(self.fake_H, self.real_H, img_neg, params_gt)
         #l_contrast = self.cri_noise_vgg_tri_margin(self.fake_H, self.real_H, img_neg, params_gt) * 0.1
         
-        l_final = l_pix  + l_pred_sup  + l_consist + l_contrast
+        l_final = l_pix  + l_pred_sup  + l_consist + l_contrast + l_colormap
 
         l_final.backward()
 
@@ -231,6 +257,7 @@ class enhancement_model(BaseModel):
         self.log_dict['l_pred'] = l_pred_sup.item()
         self.log_dict['l_cons'] = l_consist.item()  # Log consistency loss
         self.log_dict['l_cont'] = l_contrast.item()
+        self.log_dict['l_color'] = l_colormap.item()
 
 
 
@@ -260,7 +287,7 @@ class enhancement_model(BaseModel):
     def test(self):
         self.netG.eval()
         with torch.no_grad():
-            self.fake_H, self.fake_Amp, self.fake_H_s1, self.snr, self.params_pred_real= self.netG(self.var_L)
+            self.fake_H, self.fake_Amp, self.fake_H_s1, self.snr, self.params_pred_real, self.coloradd= self.netG(self.var_L,self.depth)
         self.netG.train()
 
     def get_current_log(self):
@@ -274,6 +301,7 @@ class enhancement_model(BaseModel):
         out_dict['rlt'] = self.fake_H.detach()[0].float().cpu()
         out_dict['rlt_s1'] = self.fake_H_s1.detach()[0].float().cpu()
         out_dict['rlt2'] = self.nf.detach()[0].float().cpu()
+        out_dict['coloradd'] = self.coloradd.detach()[0].float().cpu()
         if need_GT:
             out_dict['GT'] = self.real_H.detach()[0].float().cpu()
 
