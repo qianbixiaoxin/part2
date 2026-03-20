@@ -53,7 +53,7 @@ network_G:
 path:
   root: ./
   strict_load: false
-  pretrain_model_G: 35000_G.pth
+#  pretrain_model_G: 35000_G.pth
 
 #### training settings: learning rate scheme, loss
 train:

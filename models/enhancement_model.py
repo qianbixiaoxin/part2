@@ -47,15 +47,15 @@ class enhancement_model(BaseModel):
         if self.is_train:
             self.netG.train()
             # 2. 冻结所有名字中包含 'color_comprehension' 的参数权重（切断反向传播）
-            for name, param in self.netG.named_parameters():
-                if 'color_comprehension' in name:
-                    param.requires_grad = False
-
-            # 3. 强制把对应的子模块设为验证模式（关闭 Dropout，冻结 BN 层的滑动平均统计）
-            # 【极其重要】这一步必须放在 self.netG.train() 之后！
-            for name, module in self.netG.named_modules():
-                if 'color_comprehension' in name:
-                    module.eval()
+            # for name, param in self.netG.named_parameters():
+            #     if 'color_comprehension' in name:
+            #         param.requires_grad = False
+            #
+            # # 3. 强制把对应的子模块设为验证模式（关闭 Dropout，冻结 BN 层的滑动平均统计）
+            # # 【极其重要】这一步必须放在 self.netG.train() 之后！
+            # for name, module in self.netG.named_modules():
+            #     if 'color_comprehension' in name:
+            #         module.eval()
 
             #### loss
             loss_type = train_opt['pixel_criterion']
@@ -152,15 +152,15 @@ class enhancement_model(BaseModel):
 
         self.optimizer_G.zero_grad()
         # 2. 冻结所有名字中包含 'color_comprehension' 的参数权重（切断反向传播）
-        for name, param in self.netG.named_parameters():
-            if 'color_comprehension' in name:
-                param.requires_grad = False
-
-        # 3. 强制把对应的子模块设为验证模式（关闭 Dropout，冻结 BN 层的滑动平均统计）
-        # 【极其重要】这一步必须放在 self.netG.train() 之后！
-        for name, module in self.netG.named_modules():
-            if 'color_comprehension' in name:
-                module.eval()
+        # for name, param in self.netG.named_parameters():
+        #     if 'color_comprehension' in name:
+        #         param.requires_grad = False
+        #
+        # # 3. 强制把对应的子模块设为验证模式（关闭 Dropout，冻结 BN 层的滑动平均统计）
+        # # 【极其重要】这一步必须放在 self.netG.train() 之后！
+        # for name, module in self.netG.named_modules():
+        #     if 'color_comprehension' in name:
+        #         module.eval()
 
         # ===========================================================
         # Phase 1: Attack & Supervision (负样本流 - 强噪声)
@@ -248,7 +248,7 @@ class enhancement_model(BaseModel):
         l_consist = self.cri_param(params_pred_perturb, target_params_perturb) * 5.0
 
         # 色彩先验损失
-        # l_colormap = self.color_criterion(self.coloradd,self.real_H)
+        l_colormap = self.color_criterion(self.coloradd,self.real_H)
 
         # ===========================================================
         # Phase 4: Loss Aggregation
@@ -264,7 +264,7 @@ class enhancement_model(BaseModel):
         l_contrast = self.cri_noise_vgg_margin_new(self.fake_H, self.real_H, img_neg, params_gt)
         #l_contrast = self.cri_noise_vgg_tri_margin(self.fake_H, self.real_H, img_neg, params_gt) * 0.1
         
-        l_final = l_pix  + l_pred_sup  + l_consist + l_contrast #+ l_colormap
+        l_final = l_pix  + l_pred_sup  + l_consist + l_contrast + l_colormap
 
         l_final.backward()
 
@@ -277,7 +277,7 @@ class enhancement_model(BaseModel):
         self.log_dict['l_pred'] = l_pred_sup.item()
         self.log_dict['l_cons'] = l_consist.item()  # Log consistency loss
         self.log_dict['l_cont'] = l_contrast.item()
-        # self.log_dict['l_color'] = l_colormap.item()
+        self.log_dict['l_color'] = l_colormap.item()
 
 
 
