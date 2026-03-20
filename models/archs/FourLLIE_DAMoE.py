@@ -8,6 +8,7 @@ from models.archs.SFBlock import *
 from models.archs.MinimalColorLossTransfer import MinimalColorLossTransfer
 from models.archs.ConEncoder import ColorExtractor
 from models.archs.PhysicalDepthFusionBlock import PhysicalDepthFusionBlock
+from models.archs.RACM import RACM
 
 
 # ==========================================================
@@ -201,6 +202,8 @@ class FourLLIE_DAMoE(nn.Module):
         self.conv_last = nn.Conv2d(nf, 3, 3, 1, 1, bias=True)
         self.lrelu = nn.LeakyReLU(negative_slope=0.1, inplace=True)
 
+        self.RACM = RACM()
+
         # 辅助主干 (为了 out_noise 的初始计算，这里稍微调整逻辑以适配 MoE)
         self.recon_trunk = arch_util.make_layer(ResidualBlock_noBN_f, 1)
 
@@ -297,6 +300,7 @@ class FourLLIE_DAMoE(nn.Module):
         out_noise = self.lrelu(self.HRconv(out_noise))
         out_noise = self.conv_last(out_noise)
         out_noise = out_noise + x
+        out_noise = self.RACM(out_noise)
         out_noise = out_noise[:, :, :H, :W]
 
         return out_noise, mag_image, x_center, mask, pred_noise_params, color_add

@@ -83,25 +83,3 @@ class PhysicalDepthFusionBlock(nn.Module):
         out_feat = self.fusion_conv(fused_feat)
 
         return out_feat
-
-
-# ================= 测试代码 =================
-# if __name__ == "__main__":
-#     B, C = 2, 32  # Batch size=2, 特征通道数=32
-#     H, W = 256, 256  # 原图分辨率
-#     H_feat, W_feat = 64, 64  # 特征图分辨率 (原图的 1/4)
-#
-#     # 模拟输入数据
-#     dummy_feat = torch.rand(B, C, H_feat, W_feat)  # FFT增强后提取的中间层特征
-#     dummy_I_CT = torch.rand(B, 3, H, W)  # 第一阶段得到的颜色补偿图
-#     dummy_depth = torch.rand(B, 1, H, W)  # 预训练模型生成的深度图 (0~1)
-#
-#     # 实例化模块并前向传播
-#     fusion_block = PhysicalDepthFusionBlock(in_channels=C)
-#     output_feat = fusion_block(dummy_feat, dummy_I_CT, dummy_depth)
-#
-#     print(f"输入特征维度: {dummy_feat.shape}")
-#     print(f"I_CT维度: {dummy_I_CT.shape}")
-#     print(f"深度图维度: {dummy_depth.shape}")
-#     print(f"融合后特征维度: {output_feat.shape}")
-    # 预期输出特征维度: (2, 32, 64, 64)

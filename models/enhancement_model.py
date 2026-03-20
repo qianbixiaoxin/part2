@@ -46,6 +46,16 @@ class enhancement_model(BaseModel):
 
         if self.is_train:
             self.netG.train()
+            # 2. 冻结所有名字中包含 'color_comprehension' 的参数权重（切断反向传播）
+            for name, param in self.netG.named_parameters():
+                if 'color_comprehension' in name:
+                    param.requires_grad = False
+
+            # 3. 强制把对应的子模块设为验证模式（关闭 Dropout，冻结 BN 层的滑动平均统计）
+            # 【极其重要】这一步必须放在 self.netG.train() 之后！
+            for name, module in self.netG.named_modules():
+                if 'color_comprehension' in name:
+                    module.eval()
 
             #### loss
             loss_type = train_opt['pixel_criterion']
@@ -141,6 +151,16 @@ class enhancement_model(BaseModel):
             self.set_params_lr_zero()
 
         self.optimizer_G.zero_grad()
+        # 2. 冻结所有名字中包含 'color_comprehension' 的参数权重（切断反向传播）
+        for name, param in self.netG.named_parameters():
+            if 'color_comprehension' in name:
+                param.requires_grad = False
+
+        # 3. 强制把对应的子模块设为验证模式（关闭 Dropout，冻结 BN 层的滑动平均统计）
+        # 【极其重要】这一步必须放在 self.netG.train() 之后！
+        for name, module in self.netG.named_modules():
+            if 'color_comprehension' in name:
+                module.eval()
 
         # ===========================================================
         # Phase 1: Attack & Supervision (负样本流 - 强噪声)
@@ -228,7 +248,7 @@ class enhancement_model(BaseModel):
         l_consist = self.cri_param(params_pred_perturb, target_params_perturb) * 5.0
 
         # 色彩先验损失
-        l_colormap = self.color_criterion(self.coloradd,self.real_H)
+        # l_colormap = self.color_criterion(self.coloradd,self.real_H)
 
         # ===========================================================
         # Phase 4: Loss Aggregation
@@ -244,7 +264,7 @@ class enhancement_model(BaseModel):
         l_contrast = self.cri_noise_vgg_margin_new(self.fake_H, self.real_H, img_neg, params_gt)
         #l_contrast = self.cri_noise_vgg_tri_margin(self.fake_H, self.real_H, img_neg, params_gt) * 0.1
         
-        l_final = l_pix  + l_pred_sup  + l_consist + l_contrast + l_colormap
+        l_final = l_pix  + l_pred_sup  + l_consist + l_contrast #+ l_colormap
 
         l_final.backward()
 
@@ -257,7 +277,7 @@ class enhancement_model(BaseModel):
         self.log_dict['l_pred'] = l_pred_sup.item()
         self.log_dict['l_cons'] = l_consist.item()  # Log consistency loss
         self.log_dict['l_cont'] = l_contrast.item()
-        self.log_dict['l_color'] = l_colormap.item()
+        # self.log_dict['l_color'] = l_colormap.item()
 
 
 
@@ -327,7 +347,41 @@ class enhancement_model(BaseModel):
         load_path_G = self.opt['path']['pretrain_model_G']
         if load_path_G is not None:
             logger.info('Loading model for G [{:s}] ...'.format(load_path_G))
-            self.load_network(load_path_G, self.netG, self.opt['path']['strict_load'])
+            # self.load_network(load_path_G, self.netG, self.opt['path']['strict_load'])
+
+            # 1. 加载预训练字典
+            pretrained_dict = torch.load(load_path_G)
+            if 'params' in pretrained_dict:
+                pretrained_dict = pretrained_dict['params']
+            elif 'state_dict' in pretrained_dict:
+                pretrained_dict = pretrained_dict['state_dict']
+
+            # 2. 获取当前网络的字典 (带有 module. 前缀)
+            model_dict = self.netG.state_dict()
+
+            # 3. 指定你想加载的模块名 (不带 module.)
+            target_modules = ['color_comprehension.']
+
+            filtered_dict = {}
+            for k, v in pretrained_dict.items():
+                # 判断当前层是否属于你要加载的模块
+                if any(k.startswith(prefix) for prefix in target_modules):
+
+                    # ⚠️ 核心修复：手动拼上 'module.' 前缀去当前网络里找
+                    current_net_key = 'module.' + k
+
+                    # 检查带 module 的名字是否存在于当前网络，且形状一致
+                    if current_net_key in model_dict and v.shape == model_dict[current_net_key].shape:
+                        # 加入到过滤后的字典中（注意这里的 key 要用带有 module 的，这样才能加载进去）
+                        filtered_dict[current_net_key] = v
+
+            print(f"成功筛选出 {len(filtered_dict)} 层 color_comprehension 的参数！")
+
+            # 4. 更新当前网络字典并加载
+            model_dict.update(filtered_dict)
+            self.netG.load_state_dict(model_dict, strict=False)
+
+            print("模块部分加载完成！")
 
     def save(self, iter_label):
         self.save_network(self.netG, 'G', iter_label)

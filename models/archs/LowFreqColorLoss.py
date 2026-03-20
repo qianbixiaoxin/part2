@@ -10,6 +10,7 @@ class SimplePatchGANDiscriminator(nn.Module):
     def __init__(self, in_channels=3, ndf=32):
         super(SimplePatchGANDiscriminator, self).__init__()
         # 3层极其轻量的卷积，加入 spectral_norm 限制判别器的“脾气”
+        # 这个地方的norm好像是会导致指标下降
         self.net = nn.Sequential(
             spectral_norm(nn.Conv2d(in_channels, ndf, kernel_size=4, stride=2, padding=1)),
             nn.LeakyReLU(0.2, True),
@@ -97,11 +98,6 @@ class LowFreqColorLoss(nn.Module):
             # 【修改点 1】: 将 L1 的权重从 0.1 调高到 0.2 或 0.3。
             # 作用：像一根绳子把颜色死死拽住，绝对不允许它变成溢出的纯白或纯青色！
             loss_l1 = F.l1_loss(pred_color, smoothed_gt_color)
-            # 针对蓝色发灰的特制 L1 Loss (R和G权重为1，B通道权重放大为1.5)
-            # loss_l1_r = F.l1_loss(pred_color[:, 0], smoothed_gt_color[:, 0])
-            # loss_l1_g = F.l1_loss(pred_color[:, 1], smoothed_gt_color[:, 1])
-            # loss_l1_b = F.l1_loss(pred_color[:, 2], smoothed_gt_color[:, 2])
-            # loss_l1 = (loss_l1_r + loss_l1_g + 1.5 * loss_l1_b) / 3.5  # 给蓝色通道更强的惩罚
 
             # 【修改点 2】: 加入 TV Loss！
             # 作用：只要生成器敢画出绿色网格或条纹，TV Loss 瞬间爆炸，强迫它变成平滑的水彩块！

@@ -1,5 +1,5 @@
 #### general settings
-name: LLFlow+colorloss_gan+tvloss
+name: LLFlow+colorloss_gan+tvloss+frozen+RACM
 use_tb_logger: false
 model: enhancement_model
 distortion: sr
@@ -53,6 +53,7 @@ network_G:
 path:
   root: ./
   strict_load: false
+  pretrain_model_G: 35000_G.pth
 
 #### training settings: learning rate scheme, loss
 train:
