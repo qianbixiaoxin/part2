@@ -1,5 +1,5 @@
 #### general settings
-name: LLFlow+colorloss_gan+tvloss+frozen+RACM
+name: LLFlow+colorloss_gan+tvloss+RACM
 use_tb_logger: false
 model: enhancement_model
 distortion: sr
