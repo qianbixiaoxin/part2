@@ -1,10 +1,10 @@
 #### general settings
-name: LLFlow+colorloss_gan+tvloss+RACM
+name: v2-Syn
 use_tb_logger: false
 model: enhancement_model
 distortion: sr
 scale: 1
-gpu_ids: [1]
+gpu_ids: [0]
 
 #### datasets
 datasets:
@@ -13,9 +13,14 @@ datasets:
     interval_list: [1]
     random_reverse: false
     border_mode: false
-    dataroot_GT: /home/zhongzx/data/LOLv1/Train_485/target/
-    dataroot_LQ: /home/zhongzx/data/LOLv1/Train_485/input/
-    dataroot_depth: /home/zhongzx/workplace/Depth-Anything-V2-main/vis_depth_train/
+#    v1
+#    dataroot_GT: /home/zhongzx/data/LOLv1/Train_485/target/
+#    dataroot_LQ: /home/zhongzx/data/LOLv1/Train_485/input/
+#    dataroot_depth: /home/zhongzx/workplace/Depth-Anything-V2-main/vis_depth_train-v1/
+#    v2-Syn
+    dataroot_GT: /home/zhongzx/data/LOL-V2-Syn/Train/Normal/
+    dataroot_LQ: /home/zhongzx/data/LOL-V2-Syn/Train/Low/
+    dataroot_depth: /home/zhongzx/workplace/Depth-Anything-V2-main/vis_depth_train-v2-syn/
 #    dataroot_GT: /media/zzx/Data/LOLv1/Train_485/target/
 #    dataroot_LQ: /media/zzx/Data/LOLv1/Train_485/input/
 #    dataroot_depth: /media/zzx/workplace/Depth-Anything-V2-main/vis_depth_train/
@@ -32,9 +37,14 @@ datasets:
 
   val:
     name: ll_dataset
-    dataroot_GT: /home/zhongzx/data/LOLv1/Test_15/target/
-    dataroot_LQ: /home/zhongzx/data/LOLv1/Test_15/input/
-    dataroot_depth: /home/zhongzx/workplace/Depth-Anything-V2-main/vis_depth_val/
+#    v1
+#    dataroot_GT: /home/zhongzx/data/LOLv1/Test_15/target/
+#    dataroot_LQ: /home/zhongzx/data/LOLv1/Test_15/input/
+#    dataroot_depth: /home/zhongzx/workplace/Depth-Anything-V2-main/vis_depth_val-v1/
+#    v2-Syn
+    dataroot_GT: /home/zhongzx/data/LOL-V2-Syn/Test/Normal/
+    dataroot_LQ: /home/zhongzx/data/LOL-V2-Syn/Test/Low/
+    dataroot_depth: /home/zhongzx/workplace/Depth-Anything-V2-main/vis_depth_val-v2-syn/
 #    dataroot_GT: /media/zzx/Data/LOLv1/Test_15/target/
 #    dataroot_LQ: /media/zzx/Data/LOLv1/Test_15/input/
 #    dataroot_depth: /media/zzx/workplace/Depth-Anything-V2-main/vis_depth_val/
@@ -57,17 +67,41 @@ path:
 
 #### training settings: learning rate scheme, loss
 train:
-  lr_G: !!float 1e-4
-  lr_scheme: MultiStepLR
+  # ==========================================
+  # 🛑 修改前 (你的原版 MultiStepLR)
+  # ==========================================
+#  lr_G: !!float 1e-4
+#  lr_scheme: MultiStepLR
+#  beta1: 0.9
+#  beta2: 0.99
+#  niter: 100000
+#  lr_steps: [25000,50000, 75000,100000,150000]
+#  ft_tsa_only: 0
+#  freeze_color: 35000
+#  warmup_iter: -1  # -1: no warm up
+#  lr_gamma: 0.5
+#  eta_min: !!float 1e-7
+
+  # ==========================================
+  # ✅ 修改后 (涨点版：Warmup + Cosine Annealing)
+  # ==========================================
+  lr_G: !!float 2e-4               # 【修改】大胆一点，将初始学习率翻倍到 2e-4
+  lr_scheme: CosineAnnealingLR_Restart  # 【修改】切换为余弦退火 (有些框架叫 CosineAnnealingLR)
   beta1: 0.9
   beta2: 0.99
   niter: 100000
-  lr_steps: [25000,50000, 75000,100000,150000]
+  # lr_steps: [25000,50000, 75000,100000,150000] # 【删除或注释】不再需要阶梯
+  # lr_gamma: 0.5                               # 【删除或注释】不再需要阶梯衰减率
   ft_tsa_only: 0
   freeze_color: 35000
-  warmup_iter: -1  # -1: no warm up
-  lr_gamma: 0.5
-  eta_min: !!float 1e-7
+  warmup_iter: 5000                # 【修改】开启预热，前 5000 iter 给复杂模块一个缓冲期
+  eta_min: !!float 1e-6            # 【修改】提高衰减下限，防止训练末期彻底失去更新动力
+  T_period: [ 150000 ]                 # 【新增】余弦周期长度 (总迭代 100000 - 预热 5000)
+  restarts: [ 150000 ]                # 【新增】重启节点 (如果你的框架用的是带 Restart 的调度器)
+
+#  T_period: [ 250000, 250000 ]       # 【修改】长度必须是2个！第1个管前25w步，第2个是防报错占位符
+#  restarts: [ 250000 ]               # 【修改】在 25w 步触发重启
+#  restart_weights: [ 1 ]             # 【新增】重启时的学习率衰减权重（防止底层代码找不到这个参数报错）
 
   pixel_criterion: l1
   pixel_weight: 1.0

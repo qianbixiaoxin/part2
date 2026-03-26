@@ -1,5 +1,5 @@
 ### must be same as
-name: test_0000000000000000
+name: test_LLFlow+math+RACM+Advancedepthfusion+enhancedresbolck+CosineAnnealingLR_Restart+TTA
 suffix: ~  # add suffix to saved images
 model: ll_dataset
 distortion: sr
@@ -12,7 +12,7 @@ datasets:
     name: test
     dataroot_GT: /home/zhongzx/data/LOLv1/Test_15/target/
     dataroot_LQ: /home/zhongzx/data/LOLv1/Test_15/input/
-    dataroot_depth: /home/zhongzx/workplace/Depth-Anything-V2-main/vis_depth_val/
+    dataroot_depth: /home/zhongzx/workplace/Depth-Anything-V2-main/vis_depth_val-v1/
 #    dataroot_GT: /media/zzx/Data/LOLv1/Test_15/target/
 #    dataroot_LQ: /media/zzx/Data/LOLv1/Test_15/input/
 #    dataroot_depth: /media/zzx/workplace/Depth-Anything-V2-main/vis_depth_val/
@@ -33,5 +33,7 @@ path:
 #  pretrain_model_G: /home/zhongzx/workplace/part2-master/experiments/color_add_LLFlow-21.82,0.83/models/65000_G.pth  #21.82,0.83
 #  pretrain_model_G: /home/zhongzx/workplace/part2-master/experiments/LLFlow+colorloss_easy/models/70000_G.pth  #21.62,0.82
 #  pretrain_model_G: /home/zhongzx/workplace/part2-master/experiments/LLFlow+colorloss_gan/models/65000_G.pth  #21.97,0.829
-  pretrain_model_G: /home/zhongzx/workplace/part2-master/experiments/LLFlow+colorloss_gan+tvloss-22.26,0.833/models/90000_G.pth  #22.26,0.833
+#  pretrain_model_G: /home/zhongzx/workplace/part2-master/experiments/LLFlow+colorloss_gan+tvloss-22.26,0.833/models/90000_G.pth  #22.26,0.833
+#  pretrain_model_G: /home/zhongzx/workplace/part2-master/experiments/LLFlow+colorloss_gan+tvloss+RACM-23.3-0.84/models//95000_G.pth  #23.3,0.84
+  pretrain_model_G: /home/zhongzx/workplace/part2-master/experiments/LLFlow+math+RACM+Advancedepthfusion+enhancedresbolck+CosineAnnealingLR_Restart/models/30000_G.pth  #23.3,0.84
 #  pretrain_model_G: ./pre-trained/lol2-real.pth

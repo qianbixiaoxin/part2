@@ -9,6 +9,8 @@ from models.archs.MinimalColorLossTransfer import MinimalColorLossTransfer
 from models.archs.ConEncoder import ColorExtractor
 from models.archs.PhysicalDepthFusionBlock import PhysicalDepthFusionBlock
 from models.archs.RACM import RACM
+from models.archs.AdvancedDepthPhysicalFusion import AdvancedDepthPhysicalFusion
+from models.archs.EnhancedResBlock import *
 
 
 # ==========================================================
@@ -159,9 +161,19 @@ class FourLLIE_DAMoE(nn.Module):
         self.nf = nf
         ResidualBlock_noBN_f = functools.partial(arch_util.ResidualBlock_noBN, nf=nf)
 
+        # self.conv_first_1 = nn.Conv2d(3 * 2, nf, 3, 1, 1, bias=True)
+        # self.conv_first_2 = nn.Conv2d(nf, nf, 3, 2, 1, bias=True)
+        # self.conv_first_3 = nn.Conv2d(nf, nf, 3, 2, 1, bias=True)
+
+        # --- 修改为：引入 EnhancedResBlock ---
         self.conv_first_1 = nn.Conv2d(3 * 2, nf, 3, 1, 1, bias=True)
+        self.enc_res1 = make_layer(EnhancedResBlock, 2, nf=nf)  # 尺度1：2个强化的残差块
+
         self.conv_first_2 = nn.Conv2d(nf, nf, 3, 2, 1, bias=True)
+        self.enc_res2 = make_layer(EnhancedResBlock, 2, nf=nf)  # 尺度2：2个强化的残差块
+
         self.conv_first_3 = nn.Conv2d(nf, nf, 3, 2, 1, bias=True)
+        self.enc_res3 = make_layer(EnhancedResBlock, 2, nf=nf)  # 尺度3：2个强化的残差块
 
         # --- 预测器 ---
         self.noise_predictor = IndependentNoisePredictor(in_channels=3)
@@ -185,17 +197,22 @@ class FourLLIE_DAMoE(nn.Module):
         self.pixel_shuffle = nn.PixelShuffle(2)
         # 融合卷积: 将 upsampled 特征和 skip 特征融合
         self.fusion_conv1 = nn.Conv2d(nf * 2, nf, 3, 1, 1)
+        self.dec_res1 = make_layer(EnhancedResBlock, 1, nf=nf)
+
         # MoE Stage 1: 中间层，混合模式
         self.moe_dec1 = MoE_Block(nf=nf, mode='mixed')
-        self.color_fusion1 = PhysicalDepthFusionBlock(in_channels=nf)
+        # self.color_fusion1 = PhysicalDepthFusionBlock(in_channels=nf)
+        self.color_fusion1 = AdvancedDepthPhysicalFusion(in_channels=nf)
 
         # Stage 2: Feature -> Upsample -> Concat(L1_fea_1)
         self.upconv2 = nn.Conv2d(nf, nf * 4, 3, 1, 1, bias=True)
         # 融合卷积
         self.fusion_conv2 = nn.Conv2d(nf * 2, nf, 3, 1, 1)
+        self.dec_res2 = make_layer(EnhancedResBlock, 1, nf=nf)
         # MoE Stage 2: 浅层，混合模式 (高分辨率，泊松噪声最显著)
         self.moe_dec2 = MoE_Block(nf=nf, mode='mixed')
-        self.color_fusion2 = PhysicalDepthFusionBlock(in_channels=nf)
+        # self.color_fusion2 = PhysicalDepthFusionBlock(in_channels=nf)
+        self.color_fusion2 = AdvancedDepthPhysicalFusion(in_channels=nf)
 
         # 末端重建
         self.HRconv = nn.Conv2d(nf, nf, 3, 1, 1, bias=True)
@@ -255,8 +272,11 @@ class FourLLIE_DAMoE(nn.Module):
 
         # 3. 编码器 (Encoder)
         L1_fea_1 = self.lrelu(self.conv_first_1(torch.cat((x_center, x), dim=1)))
+        L1_fea_1 = self.enc_res1(L1_fea_1)  # 【新增】深度特征提取
         L1_fea_2 = self.lrelu(self.conv_first_2(L1_fea_1))
+        L1_fea_2 = self.enc_res2(L1_fea_2)  # 【新增】深度特征提取
         L1_fea_3 = self.lrelu(self.conv_first_3(L1_fea_2))
+        L1_fea_3 = self.enc_res3(L1_fea_3)  # 【新增】深度特征提取
 
         # 4. 瓶颈层 (Bottleneck) - 只做高斯去噪
         # 输入: L1_fea_3 (最深层特征)
@@ -284,6 +304,7 @@ class FourLLIE_DAMoE(nn.Module):
         out_noise = torch.cat([out_noise, L1_fea_2], dim=1)  # [B, 2*nf, H/2, W/2]
         # 融合通道
         out_noise = self.lrelu(self.fusion_conv1(out_noise))  # [B, nf, H/2, W/2]
+        out_noise = self.dec_res1(out_noise)  # 【新增】拼接后的特征消化对齐
         # 【插入 MoE】: 在这里对融合后的特征进行去噪 (Mixed Mode)
         out_noise = self.color_fusion1(out_noise,color_add.detach(),depth)
         out_noise = self.moe_dec1(out_noise, params_detach)
@@ -292,6 +313,7 @@ class FourLLIE_DAMoE(nn.Module):
         out_noise = self.lrelu(self.pixel_shuffle(self.upconv2(out_noise)))  # [B, nf, H, W]
         out_noise = torch.cat([out_noise, L1_fea_1], dim=1)  # [B, 2*nf, H, W]
         out_noise = self.lrelu(self.fusion_conv2(out_noise))  # [B, nf, H, W]
+        out_noise = self.dec_res2(out_noise)  # 【新增】拼接后的特征消化对齐
         # 【插入 MoE】: 最浅层去噪 (Mixed Mode)
         out_noise = self.color_fusion2(out_noise,color_add.detach(),depth)
         out_noise = self.moe_dec2(out_noise, params_detach)
